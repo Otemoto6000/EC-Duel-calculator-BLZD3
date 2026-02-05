@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <!-- レスポンシブ対応のためのビューポートメタタグ -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ENNER-CRAFT CALCULATOR</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Tailwind CSS の設定 */
+        :root {
+            /* 画面幅に基づくLPフォントサイズを設定 (vwを使用) */
+            --lp-display-font: clamp(2rem, 8vw, 2.8rem); 
+            /* ボタンテキストのフォントサイズ (remを使用) */
+            --button-text-font: 0.85rem;
+            /* P効果ボタン（ギリシャ文字など）のフォントサイズを大きく設定 */
+            --p-button-font: 1.5rem;
+            /* カウンター表示のフォントサイズ (remを使用) */
+            --counter-value-font: 1.5rem;
+        }
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #ffffff; 
+            color: #333333;
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        /* Excelセル配置を再現するためのグリッドコンテナ */
+        #calculator-grid {
+            display: grid;
+            /* 修正：minmax(0, 1fr) を使用して、中身の文字長に関わらず4列を完全等分にする */
+            grid-template-columns: repeat(4, minmax(0, 1fr)); 
+            /* 11行 (1-11)。minmax(45px, 1fr) で高さも柔軟に対応 */
+            grid-template-rows: repeat(11, minmax(45px, 1fr)); 
+            gap: 8px; /* グリッドのギャップを維持 */
+            max-width: 400px; /* 最大幅を維持 */
+            width: 100%; /* 幅を画面全体に合わせる */
+            aspect-ratio: 1 / 1.5; /* グリッド全体の比率を固定して、レイアウトが崩れにくいようにする */
+            padding: 12px;
+            border-radius: 12px;
+            background-color: #f0f0f5; 
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        /* ------------------------------------
+           デュエルモード要素のスタイル
+           ------------------------------------ */
+        
+        /* LP表示エリアの基本スタイル */
+        .lp-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: var(--lp-display-font); /* 相対的なフォントサイズ */
+            font-weight: 900;
+            border-radius: 8px;
+            height: 100%; /* グリッドの高さを使用 */
+            cursor: pointer;
+            background-color: #ffffff; 
+            transition: box-shadow 0.2s, background-color 0.2s;
+        }
+        
+        /* LPラベルのスタイル */
+        .lp-label {
+            font-size: 0.7rem; /* 固定rem単位 */
+            font-weight: 700;
+            margin-bottom: 5px;
+            color: #374151; 
+        }
+
+        /* 変数C, D 表示エリアの基本スタイル */
+        .counter-display {
+            display: flex;
+            flex-direction: column;
+            /* C/Dの数値を中央寄せ */
+            align-items: center; 
+            justify-content: center;
+            font-size: var(--button-text-font);
+            font-weight: 600;
+            padding: 2px;
+            border-radius: 6px;
+            background-color: #e0e0e8;
+            text-align: center; /* 数値を含むテキストの中央寄せ */
+            line-height: 1.2;
+        }
+        .counter-value {
+            font-size: var(--counter-value-font); 
+            font-weight: 900;
+            line-height: 1;
+        }
+
+        /* 変更点: CL/CR の数字を大きくするカスタムスタイル */
+        .calc-button-large-counter {
+            font-size: var(--button-text-font); /* ボタンテキストのベースサイズを維持 */
+            line-height: 1.2;
+        }
+        .calc-button-large-counter > span {
+            font-size: 2.5rem; /* 大きくする */
+            font-weight: 900;
+            line-height: 1;
+        }
+
+        /* ------------------------------------
+           ボタンの基本スタイル
+           ------------------------------------ */
+        .calc-button {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: var(--button-text-font); /* 相対的なフォントサイズ */
+            font-weight: 700;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: transform 0.1s, opacity 0.3s, background-color 0.3s;
+            height: 100%; /* グリッドの高さを使用 */
+            line-height: 1.2;
+            text-align: center;
+            color: #1f2937; 
+            padding: 2px; /* 小さなパディング */
+            /* 修正：長い単語が枠をはみ出さないように制御 */
+            overflow: hidden;
+            word-break: break-all;
+        }
+        .calc-button:hover:not(:disabled) {
+            transform: scale(0.98);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        
+        /* P効果ボタンのビビッドな色と文字サイズ */
+        .btn-e, .btn-f, .btn-g, .btn-h, .btn-bh {
+            font-size: var(--p-button-font);
+            font-weight: 900;
+        }
+        .btn-e { background-color: #f87171; }
+        .btn-f { background-color: #fbbf24; }
+        .btn-g { background-color: #60a5fa; }
+        .btn-h { background-color: #34d399; }
+        .btn-bh { background-color: #9ca3af; } /* グレー */
+        
+        /* 使用済みP効果ボタンの色を薄くする */
+        .disabled-effect { 
+            opacity: 0.6;
+            cursor: default !important;
+        }
+        
+        /* === ゲーム終了時の非活性スタイル === */
+        .btn-game-end {
+            opacity: 0.3; 
+            cursor: default !important;
+            box-shadow: none !important;
+            transform: none !important;
+        }
+
+        /* ボタンN (ENNER-POLIS) の動的スタイル */
+        .btn-enipoli-fire { background-color: #ef4444; color: white; } 
+        .btn-enipoli-dim { background-color: #4ade80; color: white; } 
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .blinking {
+            animation: pulse-red 1s infinite;
+        }
+        
+        /* ------------------------------------
+           電卓モード要素のスタイル
+           ------------------------------------ */
+        
+        .calc-var-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            background-color: #e0e0e8; 
+            height: 100%;
+            color: #1f2937; 
+            padding: 10px;
+        }
+        
+        /* 電卓変数A2 (演算子) */
+        #calc-varA2 { 
+            grid-area: 5 / 1 / 7 / 2;
+            font-size: clamp(1.5rem, 5vw, 2.5rem); /* 相対的なフォントサイズ */
+            font-weight: 700;
+        }
+        
+        /* 電卓変数A3 (入力値) */
+        #calc-varA3 {
+            grid-area: 5 / 2 / 7 / 5;
+            font-size: clamp(2rem, 8vw, 3rem); /* 相対的なフォントサイズ */
+            font-weight: 900;
+            overflow: hidden; 
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        /* 電卓ボタンの色の定義 */
+        .btn-calc-white { background-color: #f5f5f5; color: #333; }
+        .btn-calc-orange { background-color: #ff9800; color: white; } 
+        .btn-calc-blue { background-color: #2196f3; color: white; } 
+
+        /* ------------------------------------
+           グリッド配置 (共通 & 上書き) - 配置は維持
+           ------------------------------------ */
+        
+        /* デュエルモードの基本配置 */
+        #varA-container { grid-area: 1 / 1 / 4 / 3; } 
+        #varB-container { grid-area: 1 / 3 / 4 / 5; } 
+        #varC-container { grid-area: 4 / 1 / 5 / 3; } 
+        #varD-container { grid-area: 4 / 3 / 5 / 5; } 
+        
+        /* P効果ボタン E, F, G (縦2マス) / H, BH (縦1マスずつ) */
+        #btnE { grid-area: 5 / 1 / 7 / 2; } 
+        #btnF { grid-area: 5 / 2 / 7 / 3; } 
+        #btnG { grid-area: 5 / 3 / 7 / 4; } 
+        #btnH { grid-area: 5 / 4 / 6 / 5; } 
+        #btnBH { grid-area: 6 / 4 / 7 / 5; } 
+
+        /* 以下、全て1行上にシフトした配置 */
+        #btnP { grid-area: 7 / 1 / 9 / 2; } 
+        #btnR { grid-area: 9 / 1 / 10 / 2; } 
+        #btnM { grid-area: 7 / 2 / 8 / 4; } 
+        #btnN { grid-area: 8 / 2 / 10 / 4; } 
+        #btnQ { grid-area: 7 / 4 / 9 / 5; } 
+        #btnS { grid-area: 9 / 4 / 10 / 5; } 
+        
+        #btnI { grid-area: 10 / 1 / 11 / 5; } 
+        #btnO { grid-area: 11 / 1 / 12 / 5; } 
+        
+        /* --- 電卓モード時の LP 表示位置の変更 --- */
+        .calc-pos-A-target { grid-area: 2 / 1 / 5 / 3 !important; } 
+        .calc-pos-B-target { grid-area: 2 / 3 / 5 / 5 !important; } 
+
+        /* 電卓ボタン配置 */
+        #calc-btn-7 { grid-area: 7 / 1 / 8 / 2; }
+        #calc-btn-8 { grid-area: 7 / 2 / 8 / 3; }
+        #calc-btn-9 { grid-area: 7 / 3 / 8 / 4; }
+        #calc-btn-C { grid-area: 7 / 4 / 8 / 5; } 
+
+        #calc-btn-4 { grid-area: 8 / 1 / 9 / 2; }
+        #calc-btn-5 { grid-area: 8 / 2 / 9 / 3; }
+        #calc-btn-6 { grid-area: 8 / 3 / 9 / 4; }
+        #calc-btn-plus { grid-area: 8 / 4 / 9 / 5; }
+
+        #calc-btn-1 { grid-area: 9 / 1 / 10 / 2; }
+        #calc-btn-2 { grid-area: 9 / 2 / 10 / 3; }
+        #calc-btn-3 { grid-area: 9 / 3 / 10 / 4; }
+        #calc-btn-minus { grid-area: 9 / 4 / 10 / 5; }
+
+        #calc-btn-0 { grid-area: 10 / 1 / 11 / 2; }
+        #calc-btn-00 { grid-area: 10 / 2 / 11 / 3; }
+        #calc-btn-000 { grid-area: 10 / 3 / 11 / 4; }
+        #calc-btn-equals { grid-area: 10 / 4 / 11 / 5; }
+
+        #calc-btn-B { grid-area: 11 / 1 / 12 / 5; }
+
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="calculator-grid">
+        
+        <!-- 変数A (自分LP) -->
+        <div id="varA-container" class="lp-display duel-element" onclick="enterCalcMode('A')">
+            <span class="lp-label">YOU</span>
+            <span id="varA" class="lp-value">8000</span>
+        </div>
+
+        <!-- 変数B (相手LP) -->
+        <div id="varB-container" class="lp-display duel-element" onclick="enterCalcMode('B')">
+            <span class="lp-label">RIVAL</span>
+            <span id="varB" class="lp-value">8000</span>
+        </div>
+
+        <!-- 変数C (総カウンター数) -->
+        <div id="varC-container" class="counter-display duel-element">
+            <span class="lp-label">COUNTER</span>
+            <span id="varC" class="counter-value">0</span>
+        </div>
+
+        <!-- 変数D (要求カウンター数) -->
+        <div id="varD-container" class="counter-display duel-element">
+            <span class="lp-label">UNTIL THE LETHAL:</span>
+            <span id="varD" class="counter-value">9</span>
+        </div>
+        
+        <!-- P効果ボタン E, F, G, H, BH -->
+        <button id="btnE" class="calc-button btn-e duel-element" onclick="pEffect('E')">α</button>
+        <button id="btnF" class="calc-button btn-f duel-element" onclick="pEffect('F')">β</button>
+        <button id="btnG" class="calc-button btn-g duel-element" onclick="pEffect('G')">f</button>
+        <button id="btnH" class="calc-button btn-h duel-element" onclick="pEffect('H')">θ</button>
+        <button id="btnBH" class="calc-button btn-bh duel-element" onclick="pEffect('BH')">γ</button>
+
+        <!-- ボタンP (CL +1) -->
+        <button id="btnP" class="calc-button bg-green-500 hover:bg-green-600 calc-button-large-counter duel-element" onclick="incrementCL()">
+            <span id="varCL-display">0</span>
+        </button>
+        
+        <!-- ボタンM (BURN 900) -->
+        <button id="btnM" class="calc-button text-white bg-orange-500 hover:bg-orange-600 duel-element" onclick="burn900()">BURN 900</button>
+        
+        <!-- ボタンQ (CR +1) -->
+        <button id="btnQ" class="calc-button bg-green-500 hover:bg-green-600 calc-button-large-counter duel-element" onclick="incrementCR()">
+            <span id="varCR-display">0</span>
+        </button>
+        
+        <!-- ボタンN (エニポリ砲) -->
+        <button id="btnN" class="calc-button text-white btn-enipoli-fire duel-element" onclick="enipoli()">
+            ENNER-POLIS<br>FIRE!!
+        </button>
+        
+        <!-- ボタンR (CL = 0) -->
+        <button id="btnR" class="calc-button bg-gray-400 hover:bg-gray-500 duel-element" onclick="resetCL()">
+            R
+        </button>
+        
+        <!-- ボタンS (CR = 0) -->
+        <button id="btnS" class="calc-button bg-gray-400 hover:bg-gray-500 duel-element" onclick="resetCR()">
+            R
+        </button>
+        
+        <!-- ボタンI (TURN CHANGE) -->
+        <button id="btnI" class="calc-button text-black bg-yellow-400 hover:bg-yellow-500 duel-element" onclick="turnReset()">TURN CHANGE</button>
+        
+        <!-- ボタンO (RESET) -->
+        <button id="btnO" class="calc-button text-white bg-blue-600 hover:bg-blue-700 duel-element" onclick="fullReset()">RESET</button>
+        
+        
+        <!-- 電卓モード要素 -->
+        <div id="calc-varA2" class="calc-var-display calc-element hidden">
+            <span id="varA2-symbol">-</span>
+        </div>
+
+        <div id="calc-varA3" class="calc-var-display calc-element hidden">
+            <span id="varA3-value">0</span>
+        </div>
+
+        <button id="calc-btn-7" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('7')">7</button>
+        <button id="calc-btn-8" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('8')">8</button>
+        <button id="calc-btn-9" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('9')">9</button>
+        <button id="calc-btn-C" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcOperation('C')">C</button>
+        
+        <button id="calc-btn-4" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('4')">4</button>
+        <button id="calc-btn-5" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('5')">5</button>
+        <button id="calc-btn-6" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('6')">6</button>
+        <button id="calc-btn-plus" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcOperation('+')">+</button>
+
+        <button id="calc-btn-1" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('1')">1</button>
+        <button id="calc-btn-2" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('2')">2</button>
+        <button id="calc-btn-3" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('3')">3</button>
+        <button id="calc-btn-minus" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcOperation('-')">-</button>
+
+        <button id="calc-btn-0" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('0')">0</button>
+        <button id="calc-btn-00" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('00')">00</button>
+        <button id="calc-btn-000" class="calc-button btn-calc-white calc-element hidden" onclick="handleCalcInput('000')">000</button>
+        <button id="calc-btn-equals" class="calc-button btn-calc-orange calc-element hidden" onclick="handleCalcOperation('=')">=</button>
+
+        <button id="calc-btn-B" class="calc-button btn-calc-blue calc-element hidden" onclick="exitCalcMode()">BACK</button>
+    </div>
+
+    <script>
+        const INITIAL_LP = 8000;
+        let varA = INITIAL_LP;
+        let varB = INITIAL_LP;
+        let varCL = 0;
+        let varCR = 0;
+        let gameEndState = null;
+        let enipoliFiredInSpecialState = false;
+
+        let pEffectUsed = {
+            'E': false,
+            'F': false,
+            'G': false,
+            'H': false,
+            'BH': false
+        };
+
+        let currentMode = 'DUEL'; 
+        let calculatorTarget = null;
+        let calcA2 = 2; 
+        let calcA3 = 0; 
+        
+        const GAME_END_BUTTONS = ['btnE', 'btnF', 'btnG', 'btnH', 'btnBH', 'btnP', 'btnQ', 'btnR', 'btnS', 'btnM', 'btnN', 'btnI'];
+
+        function getLPColor(value) {
+            const maxLP = 8000;
+            const val = Math.max(0, value);
+            if (val >= maxLP) return 'rgb(16, 185, 129)'; 
+            if (val > 4000) {
+                const ratio = (val - 4000) / (maxLP - 4000); 
+                return `rgb(${Math.round(16 + (245 - 16) * (1 - ratio))}, ${Math.round(185 + (158 - 185) * (1 - ratio))}, ${Math.round(129 + (11 - 129) * (1 - ratio))})`;
+            }
+            if (val > 2000) {
+                const ratio = (val - 2000) / (4000 - 2000); 
+                return `rgb(${Math.round(239 + (245 - 239) * ratio)}, ${Math.round(68 + (158 - 68) * ratio)}, ${Math.round(68 + (11 - 68) * ratio)})`;
+            }
+            if (val > 0) {
+                const ratio = val / 2000; 
+                return `rgb(${Math.round(0 + (239 - 0) * ratio)}, ${Math.round(0 + (68 - 0) * ratio)}, ${Math.round(0 + (68 - 0) * ratio)})`;
+            }
+            return 'rgb(0, 0, 0)';
+        }
+
+        function calculateVarD() {
+            const currentVarC = varCL + varCR; 
+            const requiredCount = varB <= 0 ? 0 : Math.ceil(varB / 900);
+            return Math.max(0, requiredCount - currentVarC);
+        }
+
+        function updateDisplay() {
+            const isDuelMode = currentMode === 'DUEL';
+            const varAContainer = document.getElementById('varA-container');
+            const varBContainer = document.getElementById('varB-container');
+            const duelElements = document.querySelectorAll('.duel-element');
+            const calcElements = document.querySelectorAll('.calc-element');
+
+            if (!isDuelMode) {
+                duelElements.forEach(el => {
+                    if (el.id !== 'varA-container' && el.id !== 'varB-container' && el.id !== 'btnO') el.classList.add('hidden');
+                });
+                document.getElementById('btnO').classList.add('hidden'); 
+                calcElements.forEach(el => el.classList.remove('hidden'));
+                varAContainer.classList.remove('calc-pos-A-target', 'calc-pos-B-target', 'hidden');
+                varBContainer.classList.remove('calc-pos-A-target', 'calc-pos-B-target', 'hidden');
+                if (calculatorTarget === 'A') {
+                    varAContainer.classList.add('calc-pos-A-target');
+                    varBContainer.classList.add('hidden');
+                } else {
+                    varBContainer.classList.add('calc-pos-B-target');
+                    varAContainer.classList.add('hidden');
+                }
+                updateCalculatorDisplay();
+                return;
+            }
+
+            calcElements.forEach(el => el.classList.add('hidden'));
+            varAContainer.classList.remove('calc-pos-A-target', 'calc-pos-B-target', 'hidden');
+            varBContainer.classList.remove('calc-pos-A-target', 'calc-pos-B-target', 'hidden');
+            duelElements.forEach(el => el.classList.remove('hidden'));
+            document.getElementById('btnO').classList.remove('hidden'); 
+            
+            varA = Math.max(0, varA);
+            varB = Math.max(0, varB);
+            
+            if (gameEndState === null) {
+                if (varB === 0) gameEndState = 'WIN';
+                else if (varA === 0) gameEndState = 'LOSE';
+            }
+            const isGameEnd = gameEndState !== null; 
+
+            document.getElementById('varA').textContent = varA.toLocaleString();
+            document.getElementById('varA').style.color = getLPColor(varA);
+            document.getElementById('varB').textContent = varB.toLocaleString();
+            document.getElementById('varB').style.color = getLPColor(varB);
+
+            const currentVarC = varCL + varCR;
+            document.getElementById('varC').textContent = currentVarC;
+            document.getElementById('varD').textContent = isGameEnd ? '' : calculateVarD();
+            document.getElementById('varCL-display').textContent = varCL;
+            document.getElementById('varCR-display').textContent = varCR;
+
+            const varDLabel = document.getElementById('varD-container').querySelector('.lp-label');
+            varDLabel.textContent = isGameEnd ? (gameEndState === 'WIN' ? 'YOU WIN!' : 'YOU LOSE!') : 'UNTIL THE LETHAL:';
+
+            GAME_END_BUTTONS.forEach(id => {
+                const button = document.getElementById(id);
+                button.disabled = isGameEnd;
+                isGameEnd ? button.classList.add('btn-game-end') : button.classList.remove('btn-game-end');
+            });
+
+            ['E', 'F', 'G', 'H', 'BH'].forEach(key => {
+                const btn = document.getElementById('btn' + key);
+                pEffectUsed[key] ? btn.classList.add('disabled-effect') : btn.classList.remove('disabled-effect');
+            });
+
+            const btnN = document.getElementById('btnN');
+            btnN.classList.remove('blinking', 'btn-enipoli-fire', 'btn-enipoli-dim');
+            const lethal = calculateVarD() === 0 && varB > 0;
+            if (isGameEnd) btnN.classList.add('btn-enipoli-fire');
+            else if (enipoliFiredInSpecialState || lethal) {
+                btnN.classList.add(lethal ? 'blinking' : 'btn-enipoli-dim', lethal ? 'btn-enipoli-fire' : 'text-white');
+                btnN.innerHTML = 'ENNER-POLIS<br>NOW ON FIRE!!!';
+            } else {
+                btnN.classList.add('btn-enipoli-fire', 'text-white');
+                btnN.innerHTML = 'ENNER-POLIS<br>FIRE!!';
+            }
+        }
+
+        function updateCalculatorDisplay() {
+            document.getElementById('varA2-symbol').textContent = calcA2 === 1 ? '+' : '-';
+            document.getElementById('varA3-value').textContent = calcA3.toLocaleString();
+        }
+
+        function pEffect(key) {
+            if (gameEndState !== null || pEffectUsed[key]) return;
+            varA -= 900;
+            pEffectUsed[key] = true;
+            updateDisplay();
+        }
+
+        function turnReset() {
+            if (gameEndState !== null) return;
+            pEffectUsed = { 'E': false, 'F': false, 'G': false, 'H': false, 'BH': false };
+            enipoliFiredInSpecialState = false; 
+            updateDisplay();
+        }
+        
+        function burn900() {
+            if (gameEndState !== null) return;
+            varB -= 900;
+            updateDisplay();
+        }
+
+        function enipoli() {
+            if (gameEndState !== null) return;
+            if (calculateVarD() === 0 && varB > 0) enipoliFiredInSpecialState = true;
+            varB -= (varCL + varCR) * 900;
+            varCL = varCR = 0;
+            pEffectUsed = { 'E': false, 'F': false, 'G': false, 'H': false, 'BH': false };
+            updateDisplay();
+        }
+        
+        function incrementCL() { if (gameEndState === null) { varCL++; updateDisplay(); } }
+        function incrementCR() { if (gameEndState === null) { varCR++; updateDisplay(); } }
+        function resetCL() { if (gameEndState === null) { varCL = 0; updateDisplay(); } }
+        function resetCR() { if (gameEndState === null) { varCR = 0; updateDisplay(); } }
+
+        function fullReset() {
+            varA = varB = INITIAL_LP;
+            varCL = varCR = 0;
+            gameEndState = null;
+            enipoliFiredInSpecialState = false;
+            pEffectUsed = { 'E': false, 'F': false, 'G': false, 'H': false, 'BH': false };
+            currentMode = 'DUEL';
+            updateDisplay();
+        }
+
+        function enterCalcMode(target) {
+            if (gameEndState !== null || currentMode === 'CALCULATOR') return;
+            currentMode = 'CALCULATOR';
+            calculatorTarget = target;
+            calcA2 = 2; calcA3 = 0;
+            updateDisplay();
+        }
+
+        function exitCalcMode() {
+            if (currentMode !== 'CALCULATOR') return;
+            let val = (calculatorTarget === 'A' ? varA : varB) + (calcA2 === 1 ? calcA3 : -calcA3);
+            if (calculatorTarget === 'A') varA = val; else varB = val;
+            currentMode = 'DUEL';
+            updateDisplay();
+        }
+
+        function handleCalcInput(input) {
+            if (currentMode !== 'CALCULATOR') return;
+            calcA3 = Math.min(Number(String(calcA3 === 0 ? '' : calcA3) + input), 99999999);
+            updateCalculatorDisplay();
+        }
+
+        function handleCalcOperation(op) {
+            if (currentMode !== 'CALCULATOR') return;
+            if (op === '+') calcA2 = 1; else if (op === '-') calcA2 = 2; else if (op === 'C') calcA3 = 0; else if (op === '=') exitCalcMode();
+            updateCalculatorDisplay();
+        }
+
+        window.onload = updateDisplay;
+    </script>
+</body>
+</html>
